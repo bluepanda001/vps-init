@@ -90,7 +90,8 @@ verify_reality_handshake() {
   [[ -x "${XUI_XRAY_BIN:-}" ]] || return 1
   [[ -n "${REALITY_UUID:-}" && -n "${REALITY_PUBLIC_KEY:-}" && -n "${REALITY_SHORT_ID:-}" && -n "${REALITY_SERVER_NAME:-}" ]] || return 1
 
-  local td cfg logf pid rc=1 socks_port=19080 i
+  local td cfg logf pid rc=1 socks_port i
+  socks_port="$(random_port 2>/dev/null || echo 19080)"
   td="$(mktemp -d)"
   cfg="$td/client.json"
   logf="$td/xray.log"
@@ -133,12 +134,26 @@ verify_reality_handshake() {
 }
 
 
-verify_cf_ws_handshake() {
-  is_true "${ENABLE_CF_WS:-false}" || return 0
-  [[ -x "${XUI_XRAY_BIN:-}" ]] || return 1
-  [[ -n "${CF_WS_UUID:-}" && -n "${CF_WS_DOMAIN:-}" && -n "${CF_WS_PATH:-}" ]] || return 1
+verify_retry_until() {
+  local attempts="${1:-1}" interval="${2:-0}" i=1
+  shift 2
+  while true; do
+    if "$@"; then
+      return 0
+    fi
+    if (( i >= attempts )); then
+      return 1
+    fi
+    if (( interval > 0 )); then
+      sleep "$interval"
+    fi
+    i=$((i + 1))
+  done
+}
 
-  local td cfg logf pid rc=1 socks_port=19081 i
+verify_cf_ws_handshake_once() {
+  local td cfg logf pid rc=1 socks_port i
+  socks_port="$(random_port 2>/dev/null || echo 19081)"
   td="$(mktemp -d)"
   cfg="$td/client.json"
   logf="$td/xray.log"
@@ -181,6 +196,15 @@ verify_cf_ws_handshake() {
   return "$rc"
 }
 
+verify_cf_ws_handshake() {
+  is_true "${ENABLE_CF_WS:-false}" || return 0
+  [[ -x "${XUI_XRAY_BIN:-}" ]] || return 1
+  [[ -n "${CF_WS_UUID:-}" && -n "${CF_WS_DOMAIN:-}" && -n "${CF_WS_PATH:-}" ]] || return 1
+  local retries="${VPSINIT_CF_WS_HANDSHAKE_RETRIES:-3}"
+  local interval="${VPSINIT_CF_WS_VERIFY_INTERVAL:-3}"
+  verify_retry_until "$retries" "$interval" verify_cf_ws_handshake_once
+}
+
 verify_cf_ws_subscription() {
   local body
   body="$(mihomo_body_domain)" || return 1
@@ -190,11 +214,29 @@ verify_cf_ws_subscription() {
     grep -F "    path: ${CF_WS_PATH}" <<<"$body" >/dev/null
 }
 
-verify_cf_ws_dns_is_proxied() {
+verify_cf_ws_dns_is_proxied_once() {
   local ips
   ips="$(getent ahostsv4 "$CF_WS_DOMAIN" 2>/dev/null | awk '{print $1}' | sort -u)"
   [[ -n "$ips" ]] || return 1
   ! grep -Fx "$SERVER_IP" <<<"$ips" >/dev/null
+}
+
+verify_cf_ws_dns_is_proxied() {
+  # Newly created orange-cloud records can take a few seconds to propagate
+  # through local resolvers after optional_cf_ws upserts them.
+  local retries="${VPSINIT_CF_WS_VERIFY_RETRIES:-12}"
+  local interval="${VPSINIT_CF_WS_VERIFY_INTERVAL:-3}"
+  verify_retry_until "$retries" "$interval" verify_cf_ws_dns_is_proxied_once
+}
+
+verify_cf_ws_public_https_once() {
+  curl -fsS --max-time 15 -o /dev/null "https://${CF_WS_DOMAIN}${XUI_WEB_BASE_PATH}"
+}
+
+verify_cf_ws_public_https() {
+  local retries="${VPSINIT_CF_WS_VERIFY_RETRIES:-12}"
+  local interval="${VPSINIT_CF_WS_VERIFY_INTERVAL:-3}"
+  verify_retry_until "$retries" "$interval" verify_cf_ws_public_https_once
 }
 
 verify_all() {
@@ -215,8 +257,13 @@ verify_all() {
     echo "Memory: $(awk '/MemTotal/{printf "%.0f MiB",$2/1024}' /proc/meminfo)"
     echo "Swap: $(swapon --show --bytes --noheadings | awk '{s+=$3} END{printf "%.0f MiB",s/1024/1024}')"
     cc=$(sysctl -n net.ipv4.tcp_congestion_control 2>/dev/null || true); qdisc=$(sysctl -n net.core.default_qdisc 2>/dev/null || true)
+    local active_qdisc=""
+    if declare -F get_active_qdisc >/dev/null 2>&1 && [[ -n "${DEFAULT_INTERFACE:-}" ]]; then
+      active_qdisc="$(get_active_qdisc "$DEFAULT_INTERFACE" || true)"
+    fi
     echo "TCP congestion: $cc"
     echo "Default qdisc: $qdisc"
+    [[ -n "$active_qdisc" ]] && echo "Active qdisc (${DEFAULT_INTERFACE}): $active_qdisc"
     echo "Timezone: $(timedatectl show -p Timezone --value 2>/dev/null || true)"
     echo
     echo "== Checks =="
@@ -285,7 +332,7 @@ verify_all() {
       check "CDN WS Nginx TLS frontend 8444" bash -c "ss -H -ltnp 'sport = :8444' | grep -i nginx >/dev/null"
       check "CDN WS SNI stream mapping" grep -F "${CF_WS_DOMAIN}" /etc/nginx/stream-conf.d/vps-init-extra-sni.map
       check "Cloudflare CDN DNS is proxied" verify_cf_ws_dns_is_proxied
-      check "public Cloudflare HTTPS frontend" curl -fsS --max-time 15 -o /dev/null "https://${CF_WS_DOMAIN}${XUI_WEB_BASE_PATH}"
+      check "public Cloudflare HTTPS frontend" verify_cf_ws_public_https
       check "Mihomo subscription advertises CDN WS endpoint" verify_cf_ws_subscription
       check "Cloudflare CDN WS end-to-end proxy" verify_cf_ws_handshake
     fi

@@ -1,5 +1,14 @@
 # Release Notes
 
+## v1.5.2
+
+- 修复一键 DD（`vps-init reinstall`）仅固定 `reinstall.sh` 提交而未固定脚本内 `confhome`/`confhome_cn` 的问题，消除上游 `main/trans.sh` 推进时必现的 `This script is outdated` 报错并补齐固定提交完整性。
+- 修复 `verify` 阶段对新建 Cloudflare CDN WS 橙云记录缺少传播重试导致的首次部署瞬时误失败；为 `verify_cf_ws_dns_is_proxied`、公网 HTTPS 前端和 CDN WS 端到端握手增加可配置有界重试，同时改用动态本地 SOCKS 端口避免与容器端口冲突。
+- 优化 `core/network.sh`：配置 `net.core.default_qdisc=fq` 后立即通过 `tc qdisc replace` 切换默认网卡活动 qdisc 为 `fq`（无需重启生效），并在验收报告输出实际 `Active qdisc`。
+- 加强 `modules/cloudflare/cloudflare.py verify`：在验证 Zone Read 的同时检查 DNS 记录读取权限，并提供更清晰的排障错误提示。
+- 优化 `vps-init info` / `status` 输出以展示 Cloudflare CDN WS 路由与入口域名，并修复 `state.env` 尚空时 `vps-init info` 触发 `XUI_WEB_BASE_PATH` 未绑定变量错误；`vps-init upgrade-system` 支持 `--yes`/`-y` 非交互参数；基础依赖补齐 `iputils-ping`；`install.sh` 解压时归一化属主（`--no-same-owner`）；澄清 Lucky 16601 端口防护说明。
+- 新增 `verify/tests/test_field_optimizations.py` 回归测试并完成 Ubuntu 24.04 实机复验。
+
 ## v1.5.1
 
 - 修复停用后的项目 3x-ui/Lucky/Nginx 被误判为外部安装，允许根据历史归属记录重新启用。

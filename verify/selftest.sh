@@ -6,7 +6,7 @@ for f in vps-init $(find . -type f -name '*.sh' ! -path './verify/selftest.sh' |
   echo "SYNTAX_CHECK $f"
   bash -n "$f"
 done
-python3 -m py_compile modules/3x-ui/xui_api.py modules/cloudflare/cloudflare.py modules/lucky/lucky_api.py optional/docker/merge_daemon.py verify/tests/test_lucky_behavior.py verify/tests/test_docker_merge.py verify/tests/test_xui_settings.py
+python3 -m py_compile modules/3x-ui/xui_api.py modules/cloudflare/cloudflare.py modules/lucky/lucky_api.py optional/docker/merge_daemon.py verify/tests/test_lucky_behavior.py verify/tests/test_docker_merge.py verify/tests/test_xui_settings.py verify/tests/test_field_optimizations.py
 find modules -type d -name '__pycache__' -prune -exec rm -rf {} +
 for p in base-only lucky-web reality-only nginx-reality lucky-reality; do
   cfg=$(mktemp)
@@ -408,6 +408,7 @@ python3 verify/tests/test_workflows.py
 python3 verify/tests/test_components.py
 python3 verify/tests/test_report_regressions.py
 python3 verify/tests/test_bootstrap.py
+python3 verify/tests/test_field_optimizations.py
 
 # Stability v1.3.6: behavioral regression coverage and safety boundaries.
 grep -q 'systemd-run --quiet --unit=' core/ssh.sh
@@ -441,7 +442,13 @@ if grep -q 'rm -f "$token_file"' modules/cloudflare/apply.sh; then
 fi
 grep -q 'cert_has_ip_san "$cert" "$SERVER_IP"' modules/subscription/apply.sh
 grep -q 'cert_key_match "$cert" "$key"' modules/subscription/apply.sh
-[[ "$(tr -d "[:space:]" < VERSION)" == "1.5.1" ]]
+[[ "$(tr -d "[:space:]" < VERSION)" == "1.5.2" ]]
+grep -q 'patch_pinned_reinstall_script' lib/wizard.sh
+grep -q 'verify_retry_until' verify/verify.sh
+grep -q 'verify_cf_ws_public_https' verify/verify.sh
+grep -q 'tc qdisc replace dev' core/network.sh
+grep -q -- '--no-same-owner' install.sh
+grep -q 'verify_zone_dns_access' modules/cloudflare/cloudflare.py
 grep -q 'permitrootlogin_matches_expected' core/ssh.sh
 grep -q 'systemctl reset-failed ssh.service ssh.socket' core/ssh.sh
 grep -q 'ssh_rollback_unit_name' core/ssh.sh
