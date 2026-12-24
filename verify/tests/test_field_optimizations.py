@@ -110,12 +110,13 @@ verify_cf_ws_dns_is_proxied
         with tempfile.TemporaryDirectory() as td:
             tc_log = Path(td) / 'tc.log'
             state = Path(td) / 'qdisc_state'
+            sysctl_out = Path(td) / '99-network-tuning.conf'
             state.write_text('fq_codel')
             script = f'''set -Eeuo pipefail
 source lib/common.sh
 source core/network.sh
 DEFAULT_INTERFACE=ens3
-cat() {{ /bin/cat >/dev/null; }}
+VPSINIT_NETWORK_SYSCTL_FILE="{sysctl_out}"
 sysctl() {{
   if [[ "$1" == "--system" ]]; then return 0; fi
   case "$2" in
@@ -136,6 +137,7 @@ core_network
 '''
             res = subprocess.run(['bash', '-c', script], cwd=ROOT, text=True, capture_output=True)
             self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn('net.core.default_qdisc=fq', sysctl_out.read_text())
             self.assertIn('qdisc replace dev ens3 root fq', tc_log.read_text())
             self.assertIn('active_qdisc(ens3)=fq', res.stdout)
 
@@ -203,6 +205,8 @@ source lib/validate.sh
 source lib/app/deploy.sh
 source lib/app/display.sh
 STATE_DIR="{td}/state"; STATE_FILE="$STATE_DIR/state.env"; mkdir -p "$STATE_DIR"
+REPORT_FILE="{td}/missing-report.txt"
+SECRETS_FILE="{td}/missing-secrets.txt"
 VPSINIT_VERSION=1.5.2
 SERVER_IP=203.0.113.10
 CF_WS_DOMAIN=edge.example.com

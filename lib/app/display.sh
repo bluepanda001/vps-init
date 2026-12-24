@@ -30,8 +30,8 @@ show_status_summary() {
       echo "CDN WS Domain     : ${CF_WS_DOMAIN:-edge.${ROOT_DOMAIN}} (Cloudflare proxied)"
     fi
   fi
-  [[ -f "$REPORT_FILE" ]] && echo "Report            : $REPORT_FILE"
-  [[ -f "$SECRETS_FILE" ]] && echo "Secrets           : $SECRETS_FILE (600)"
+  if [[ -f "$REPORT_FILE" ]]; then echo "Report            : $REPORT_FILE"; fi
+  if [[ -f "$SECRETS_FILE" ]]; then echo "Secrets           : $SECRETS_FILE (600)"; fi
 }
 
 show_info_summary() {

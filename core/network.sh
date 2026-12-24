@@ -7,7 +7,8 @@ get_active_qdisc() {
 }
 
 core_network() {
-  cat > /etc/sysctl.d/99-network-tuning.conf <<'SYS'
+  local sysctl_file="${VPSINIT_NETWORK_SYSCTL_FILE:-/etc/sysctl.d/99-network-tuning.conf}"
+  cat > "$sysctl_file" <<'SYS'
 net.core.default_qdisc=fq
 net.ipv4.tcp_congestion_control=bbr
 SYS
