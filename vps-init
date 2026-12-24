@@ -60,7 +60,7 @@ VPS Init ${VPSINIT_VERSION}
   vps-init gateway              # 查看当前 Web Gateway / Lucky 管理入口
   vps-init reinstall            # 单独进入系统重装 / 一键 DD
   vps-init update
-  vps-init upgrade-system        # 手动执行完整 apt upgrade
+  vps-init upgrade-system [--yes] # 手动执行完整 apt upgrade
   vps-init network-tools          # 网络调优 / TCP 测速菜单
   vps-init tcpfit [args]          # TCPFit 调优（固定上游版本）
   vps-init tcpquality [mode]      # IPv4 三网测速；默认 speed
@@ -105,7 +105,7 @@ case "$command_name" in
   gateway) require_root; show_gateway_summary "$DEFAULT_CFG"; exit 0 ;;
   logs) require_root; show_logs; exit 0 ;;
   update) require_root; update_self; exit 0 ;;
-  upgrade-system) require_root; core_system_upgrade; exit 0 ;;
+  upgrade-system) require_root; core_system_upgrade "${@:2}"; exit 0 ;;
   network-tools) require_root; network_tools_menu; exit 0 ;;
   tcpfit) require_root; network_tools_tcpfit "${@:2}"; exit $? ;;
   tcpquality) require_root; network_tools_tcpquality "${@:2}"; exit $? ;;

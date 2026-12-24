@@ -281,13 +281,13 @@ System Nginx Stream
 
 然后直接进入 Lucky 的 Web 服务页面，把域名反代到对应的本地端口。
 
-Lucky 管理后台继续只监听本地端口，并默认使用安全入口：
+Lucky 管理后台端口 `16601` 由 UFW 拦截公网访问并关闭外网登录（`AllowInternetaccess=false`），同时默认启用安全入口：
 
 ```text
 127.0.0.1:16601/zhg
 ```
 
-不直接暴露公网。运行：
+不通过 16601 直接暴露公网（公网管理统一经由 443 HTTPS 反代 `https://lucky.<ROOT_DOMAIN>/zhg`）。运行：
 
 ```bash
 vps-init gateway

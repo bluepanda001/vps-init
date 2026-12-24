@@ -118,7 +118,7 @@ download_release() {
   (cd "$tmp" && printf '%s  %s\n' "$expected" "$archive" | sha256sum -c -) || return 1
 
   mkdir -p "$tmp/release"
-  tar -xzf "$tmp/$archive" -C "$tmp/release" || return 1
+  tar --no-same-owner -xzf "$tmp/$archive" -C "$tmp/release" || return 1
   if [[ -x "$tmp/release/vps-init/vps-init" ]]; then
     src="$tmp/release/vps-init"
   elif [[ -x "$tmp/release/vps-init" ]]; then
@@ -139,7 +139,7 @@ download_source_ref() {
     if curl -fL --retry 3 --retry-delay 2 --connect-timeout 10 --max-time 180       -o "$tmp/source.tar.gz" "$url" 2>/dev/null; then
       rm -rf "$tmp/source"
       mkdir -p "$tmp/source"
-      tar -xzf "$tmp/source.tar.gz" -C "$tmp/source" || return 1
+      tar --no-same-owner -xzf "$tmp/source.tar.gz" -C "$tmp/source" || return 1
       root="$(find "$tmp/source" -mindepth 1 -maxdepth 1 -type d | head -1 || true)"
       if [[ -n "$root" && -x "$root/vps-init" ]]; then
         src="$root"
@@ -179,7 +179,7 @@ backup_root="/var/backups/vps-init-bootstrap"
 backup_dir="${backup_root}/$(date -u '+%Y%m%dT%H%M%SZ')"
 rm -rf "$stage"
 mkdir -p "$stage"
-tar -C "$src" --exclude='.git' --exclude='config.env' --exclude='pending.env' --exclude='.config.env.*' --exclude='*.env.tmp.*' --exclude='*.env.clean.*' --exclude='*.env.edit.*' --exclude='__pycache__' --exclude='*.pyc' --exclude='*.pyo' -cf - . |   tar -C "$stage" -xf -
+tar -C "$src" --exclude='.git' --exclude='config.env' --exclude='pending.env' --exclude='.config.env.*' --exclude='*.env.tmp.*' --exclude='*.env.clean.*' --exclude='*.env.edit.*' --exclude='__pycache__' --exclude='*.pyc' --exclude='*.pyo' -cf - . |   tar --no-same-owner -C "$stage" -xf -
 chmod +x "$stage/vps-init" "$stage/install.sh" 2>/dev/null || true
 find "$stage" -type f -name '*.sh' -exec chmod 755 {} + 2>/dev/null || true
 

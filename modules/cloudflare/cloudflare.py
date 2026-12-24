@@ -44,8 +44,14 @@ def call(method,path,body=None):
 def zone_id(name):
     out=call('GET','/zones?'+urllib.parse.urlencode({'name':name,'status':'active','per_page':50}))
     rows=out.get('result') or []
-    if len(rows)!=1: raise RuntimeError(f'active zone not uniquely found for {name}')
+    if len(rows)==0:
+      raise RuntimeError(f'active zone not found for {name} (check Zone is Active and token grants Zone:Read for this zone)')
+    if len(rows)>1:
+      raise RuntimeError(f'active zone not uniquely found for {name}')
     return rows[0]['id']
+
+def verify_zone_dns_access(zone):
+    call('GET',f'/zones/{zone}/dns_records?per_page=1')
 
 def upsert(zone,name,ip,typ='A',proxied=False):
     q=urllib.parse.urlencode({'type':typ,'name':name,'per_page':100})
@@ -64,7 +70,8 @@ def main():
     try:
       if args.cmd=='verify':
         zid=zone_id(args.zone)
-        print(json.dumps({'ok':True,'zone':args.zone,'zone_id':zid}))
+        verify_zone_dns_access(zid)
+        print(json.dumps({'ok':True,'zone':args.zone,'zone_id':zid,'dns_access':True}))
       else:
         zid=zone_id(args.zone); upsert(zid,args.name,args.ip,args.type,args.proxied); print(json.dumps({'ok':True,'zone_id':zid,'name':args.name,'type':args.type,'proxied':bool(args.proxied)}))
       return 0

@@ -26,9 +26,12 @@ show_status_summary() {
     echo "Subscription Path : ${SUBSCRIPTION_PATH:-${XUI_SUB_URI_PATH:-/zhg/}}"
     echo "Subscription Port : ${SUBSCRIPTION_PORT_SELECTED:-$SUBSCRIPTION_PORT}"
     echo "Reality Target    : ${REALITY_TARGET_SELECTED:-${REALITY_TARGET_MODE}}"
+    if is_true "${ENABLE_CF_WS:-false}"; then
+      echo "CDN WS Domain     : ${CF_WS_DOMAIN:-edge.${ROOT_DOMAIN}} (Cloudflare proxied)"
+    fi
   fi
-  [[ -f "$REPORT_FILE" ]] && echo "Report            : $REPORT_FILE"
-  [[ -f "$SECRETS_FILE" ]] && echo "Secrets           : $SECRETS_FILE (600)"
+  if [[ -f "$REPORT_FILE" ]]; then echo "Report            : $REPORT_FILE"; fi
+  if [[ -f "$SECRETS_FILE" ]]; then echo "Secrets           : $SECRETS_FILE (600)"; fi
 }
 
 show_info_summary() {
@@ -58,6 +61,13 @@ show_info_summary() {
   fi
   if profile_has_lucky; then
     printf '  %-18s %s\n' "Lucky" "$(systemctl is-active lucky 2>/dev/null || echo inactive)"
+  fi
+  if [[ "$PROFILE" == "nginx-reality" || "$PROFILE" == "lucky-reality" ]]; then
+    if is_true "${ENABLE_CF_WS:-false}"; then
+      printf '  %-18s %s\n' "CDN WS" "enabled (${CF_WS_DOMAIN:-edge.${ROOT_DOMAIN}})"
+    else
+      printf '  %-18s %s\n' "CDN WS" "未启用"
+    fi
   fi
   if is_true "${ENABLE_DOCKER:-false}"; then
     printf '  %-18s %s\n' "Docker" "$(systemctl is-active docker 2>/dev/null || echo inactive)"
@@ -109,20 +119,26 @@ show_info_summary() {
         ;;
     esac
 
+    local panel_path="${XUI_WEB_BASE_PATH:-${XUI_PANEL_URI_PATH:-/zhg/}}"
+    local sub_path="${SUBSCRIPTION_PATH:-${XUI_SUB_URI_PATH:-/zhg/}}"
     if profile_has_domain; then
-      panel_url="https://${PANEL_DOMAIN}${XUI_WEB_BASE_PATH}"
-      sub_base="https://${NODE_DOMAIN}${SUBSCRIPTION_PATH}"
+      panel_url="https://${PANEL_DOMAIN}${panel_path}"
+      sub_base="https://${NODE_DOMAIN}${sub_path}"
       reality_public="${NODE_DOMAIN}:443"
     else
-      panel_url="SSH tunnel -> http://127.0.0.1:${XUI_PANEL_PORT}${XUI_WEB_BASE_PATH}"
-      sub_base="https://${SERVER_IP}:${SUBSCRIPTION_PORT_SELECTED:-$SUBSCRIPTION_PORT}${SUBSCRIPTION_PATH}"
+      panel_url="SSH tunnel -> http://127.0.0.1:${XUI_PANEL_PORT:-unknown}${panel_path}"
+      sub_base="https://${SERVER_IP}:${SUBSCRIPTION_PORT_SELECTED:-$SUBSCRIPTION_PORT}${sub_path}"
       reality_public="${SERVER_IP}:443"
     fi
     reality_public="${REALITY_PUBLIC_ADDRESS:-${reality_public%:443}}:443"
     if [[ "$SUBSCRIPTION_EXPOSE_MODE_RESOLVED" == direct-ip-https ]]; then
-      sub_base="https://${SERVER_IP}:${SUBSCRIPTION_PORT_SELECTED:-$SUBSCRIPTION_PORT}${SUBSCRIPTION_PATH}"
+      sub_base="https://${SERVER_IP}:${SUBSCRIPTION_PORT_SELECTED:-$SUBSCRIPTION_PORT}${sub_path}"
     fi
     echo "  Reality Public    : $reality_public"
+    if is_true "${ENABLE_CF_WS:-false}"; then
+      echo "  CDN WS Route      : 443 -> Nginx TLS 127.0.0.1:8444 -> 127.0.0.1:${CF_WS_INTERNAL_PORT:-unknown}"
+      echo "  CDN WS Public     : ${CF_WS_DOMAIN:-edge.${ROOT_DOMAIN}}:443 (Cloudflare proxied)"
+    fi
     echo "  Panel URL         : $panel_url"
     echo "  Subscription Base : $sub_base"
   fi

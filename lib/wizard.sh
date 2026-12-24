@@ -205,6 +205,30 @@ wizard_existing_vps_main_key() {
   awk '$1=="ssh-ed25519" && $NF=="vps-main" {print; exit}' /root/.ssh/authorized_keys
 }
 
+patch_pinned_reinstall_script() {
+  local script="$1" repo="$2" commit="$3"
+  local expected_confhome="confhome=https://raw.githubusercontent.com/${repo}/${commit}"
+  local expected_confhome_cn="confhome_cn=https://cnb.cool/${repo}/-/git/raw/${commit}"
+
+  # Upstream currently echoes the plaintext password in several summary blocks.
+  # vps-init never needs that behavior, so redact it before execution.
+  sed -i -E 's/echo "Password: \$password"/echo "Password: [hidden]"/g' "$script"
+
+  # Pin confhome/confhome_cn to the same immutable commit as reinstall.sh.
+  # Otherwise reinstall.sh fetches movable main/trans.sh, which breaks with
+  # "This script is outdated" once upstream advances and weakens commit pinning.
+  sed -i -E \
+    "s#^(confhome=https://raw\\.githubusercontent\\.com/${repo})/main\$#\\1/${commit}#; s#^(confhome_cn=https://cnb\\.cool/${repo}/-/git/raw)/main\$#\\1/${commit}#" \
+    "$script"
+
+  grep -qxF "$expected_confhome" "$script" ||
+    die "无法将 reinstall.sh 的 confhome 固定到提交 ${commit}；为避免拉取漂移的 main 分支脚本，已停止。"
+  if grep -q '^confhome_cn=' "$script"; then
+    grep -qxF "$expected_confhome_cn" "$script" ||
+      die "无法将 reinstall.sh 的 confhome_cn 固定到提交 ${commit}；已停止。"
+  fi
+}
+
 wizard_reinstall() {
   # Also used as an explicit option before the very first configuration.
   # An optional preselected ED25519 public key can be carried through DD.
@@ -244,9 +268,7 @@ wizard_reinstall() {
     "https://raw.githubusercontent.com/$reinstall_repo/$reinstall_commit/reinstall.sh"
   chmod 700 "$script"
 
-  # Upstream currently echoes the plaintext password in several summary blocks.
-  # vps-init never needs that behavior, so redact it before execution.
-  sed -i -E 's/echo "Password: \$password"/echo "Password: [hidden]"/g' "$script"
+  patch_pinned_reinstall_script "$script" "$reinstall_repo" "$reinstall_commit"
 
   current_port="$(wizard_detect_ssh_port)"
   mapfile -t existing_keys < <(wizard_existing_ed25519_keys || true)
